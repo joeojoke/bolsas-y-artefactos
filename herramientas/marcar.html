@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Marcar bolsas en fotos</title>
+<style>
+  :root { --cafe: #5b4630; }
+  body { margin: 0; font: 15px/1.4 system-ui, sans-serif; background: #f4ece0; color: #2a241d; }
+  header { padding: 10px 16px; background: var(--cafe); color: #fff; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  header select, header button { font: inherit; padding: 6px 10px; border-radius: 8px; border: 0; }
+  main { display: flex; gap: 16px; padding: 16px; flex-wrap: wrap; }
+  .lienzo { position: relative; display: inline-block; user-select: none; background: #fff; }
+  .lienzo img { display: block; max-width: min(760px, 92vw); max-height: 80vh; }
+  .rejilla { position: absolute; inset: 0; pointer-events: none;
+    background-image: linear-gradient(to right, rgba(220, 40, 40, .55) 1px, transparent 1px), linear-gradient(to bottom, rgba(220, 40, 40, .55) 1px, transparent 1px);
+    background-size: 10% 10%; }
+  .num { position: absolute; font: 700 11px system-ui; color: #c00; background: rgba(255, 255, 255, .8); padding: 0 2px; }
+  .caja { position: absolute; border: 3px solid #1f9d55; background: rgba(31, 157, 85, .12); }
+  aside { max-width: 360px; }
+  pre { background: #fff; padding: 10px; border-radius: 8px; white-space: pre-wrap; font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <b>Marcar la bolsa que se vende</b>
+  <select id="producto"></select>
+  <select id="foto"></select>
+  <label><input type="checkbox" id="ver-rejilla" checked> Rejilla</label>
+  <button id="borrar">Borrar marca</button>
+</header>
+<main>
+  <div class="lienzo" id="lienzo"><img id="img" alt=""><div class="rejilla" id="rejilla"></div><div class="caja" id="caja" hidden></div></div>
+  <aside>
+    <p>Arrastra con el mouse un rectángulo sobre la bolsa que se está vendiendo (de la orilla izquierda a la derecha y de arriba abajo). Cada producto tiene sus propias marcas (en una foto con varios tamaños, cada producto marca el suyo). Después copia todo el texto de abajo a <code>data/marcas.json</code>.</p>
+    <pre id="salida"></pre>
+  </aside>
+</main>
+<script src="../js/config.js"></script>
+<script>
+  const $ = (s) => document.querySelector(s);
+  let datos, marcas = {};
+  const img = (r) => (/^https?:/.test(r) ? r : CONFIG.tienda + r);
+  Promise.all([fetch("../data/catalogo.json").then((r) => r.json()), fetch("../data/marcas.json").then((r) => (r.ok ? r.json() : {})).catch(() => ({}))])
+    .then(([d, m]) => {
+      datos = d; marcas = m;
+      $("#producto").innerHTML = d.productos.map((p, i) => `<option value="${i}">${p.nombre}</option>`).join("");
+      const q = new URLSearchParams(location.search).get("p");
+      if (q) $("#producto").value = d.productos.findIndex((p) => p.slug === q);
+      cambiarProducto();
+    });
+  function fotos() { const p = datos.productos[$("#producto").value]; return [p.img, ...p.galeria].filter(Boolean); }
+  function cambiarProducto() { $("#foto").innerHTML = fotos().map((f, i) => `<option value="${f}">Foto ${i + 1}: ${f.split("/").pop()}</option>`).join(""); cambiarFoto(); }
+  function cambiarFoto() { $("#img").src = img($("#foto").value); pintar(); }
+  function numeros() {
+    document.querySelectorAll(".num").forEach((n) => n.remove());
+    for (let i = 0; i <= 10; i++) {
+      const a = document.createElement("span"); a.className = "num"; a.textContent = i * 10; a.style.left = i * 10 + "%"; a.style.top = "0"; $("#lienzo").appendChild(a);
+      const b = document.createElement("span"); b.className = "num"; b.textContent = i * 10; b.style.top = i * 10 + "%"; b.style.left = "0"; $("#lienzo").appendChild(b);
+    }
+  }
+  const slugActual = () => datos.productos[$("#producto").value].slug;
+  function pintar() {
+    const m = (marcas[slugActual()] || {})[$("#foto").value], c = $("#caja");
+    c.hidden = !m;
+    if (m) Object.assign(c.style, { left: m[0] + "%", top: m[1] + "%", width: m[2] - m[0] + "%", height: m[3] - m[1] + "%" });
+    $("#salida").textContent = JSON.stringify(marcas, null, 1);
+  }
+  let inicio = null;
+  const pos = (e) => { const r = $("#img").getBoundingClientRect(); return [Math.round(((e.clientX - r.left) / r.width) * 1000) / 10, Math.round(((e.clientY - r.top) / r.height) * 1000) / 10]; };
+  $("#lienzo").addEventListener("mousedown", (e) => { e.preventDefault(); inicio = pos(e); });
+  window.addEventListener("mouseup", (e) => {
+    if (!inicio) return; const fin = pos(e);
+    const caja = [Math.min(inicio[0], fin[0]), Math.min(inicio[1], fin[1]), Math.max(inicio[0], fin[0]), Math.max(inicio[1], fin[1])];
+    inicio = null; if (caja[2] - caja[0] < 2) return;
+    (marcas[slugActual()] = marcas[slugActual()] || {})[$("#foto").value] = caja; pintar();
+  });
+  $("#producto").addEventListener("change", cambiarProducto);
+  $("#foto").addEventListener("change", cambiarFoto);
+  $("#ver-rejilla").addEventListener("change", (e) => { $("#rejilla").hidden = !e.target.checked; document.querySelectorAll(".num").forEach((n) => (n.hidden = !e.target.checked)); });
+  $("#borrar").addEventListener("click", () => { if (marcas[slugActual()]) delete marcas[slugActual()][$("#foto").value]; pintar(); });
+  numeros();
+</script>
+</body>
+</html>

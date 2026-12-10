@@ -1,0 +1,11 @@
+# Configuración para Netlify: el sitio se publica tal cual, sin pasos extra.
+# Los productos y precios están en data/catalogo.json. Para actualizarlos se corre
+#   python scripts/actualizar_catalogo.py
+# en la computadora y se suben los cambios a GitHub (Netlify publica solo).
+[build]
+  publish = "."
+
+[[headers]]
+  for = "/data/*"
+  [headers.values]
+    Cache-Control = "public, max-age=600"
